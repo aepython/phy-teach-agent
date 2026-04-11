@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Phy-Agent 物理助教</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; overflow: hidden; }
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; 
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); 
+      min-height: 100vh; 
+      display: flex; 
+      justify-content: center; 
+      align-items: center; 
+      padding: 0; 
+    }
+    
+    .chat-container { 
+      width: 100%; 
+      max-width: 600px; 
+      height: 100vh; 
+      max-height: 100dvh;
+      background: white; 
+      border-radius: 0; 
+      box-shadow: none;
+      display: flex; 
+      flex-direction: column; 
+      overflow: hidden;
+    }
+    
+    .chat-header { 
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); 
+      color: white; 
+      padding: 12px 16px; 
+      display: flex; 
+      align-items: center; 
+      gap: 10px; 
+      flex-shrink: 0;
+    }
+    .avatar { 
+      width: 40px; 
+      height: 40px; 
+      background: rgba(255,255,255,0.2); 
+      border-radius: 50%; 
+      display: flex; 
+      align-items: center; 
+      justify-content: center; 
+      font-size: 20px; 
+      flex-shrink: 0;
+    }
+    .info { flex: 1; }
+    .info h1 { font-size: 16px; font-weight: 600; } 
+    .info p { font-size: 11px; opacity: 0.85; }
+    
+    .grade-selector {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .grade-btn {
+      background: rgba(255,255,255,0.2);
+      border: 1px solid rgba(255,255,255,0.4);
+      color: white;
+      padding: 5px 10px;
+      border-radius: 14px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .grade-btn.active {
+      background: white;
+      color: #667eea;
+    }
+    .grade-btn:hover:not(.active) { background: rgba(255,255,255,0.3); }
+    
+    .chat-tabs {
+      display: flex;
+      background: #f8f8f8;
+      border-bottom: 1px solid #eee;
+      flex-shrink: 0;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 10px;
+      background: none;
+      border: none;
+      font-size: 13px;
+      color: #666;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+    }
+    .tab-btn.active {
+      color: #667eea;
+      border-bottom-color: #667eea;
+      background: white;
+    }
+    .tab-btn:active { background: #f0f0f0; }
+    
+    .tab-content {
+      display: none;
+      flex: 1;
+      overflow: hidden;
+    }
+    .tab-content.active {
+      display: flex;
+      flex-direction: column;
+    }
+    
+    .chat-messages { 
+      flex: 1; 
+      overflow-y: auto; 
+      padding: 16px; 
+      display: flex; 
+      flex-direction: column; 
+      gap: 14px;
+      -webkit-overflow-scrolling: touch;
+    }
+    
+    .message { 
+      max-width: 88%; 
+      padding: 14px 18px; 
+      border-radius: 18px; 
+      font-size: 16px; 
+      line-height: 1.7;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+      white-space: pre-wrap;
+    }
+    .message.bot { 
+      background: #f5f5f5; 
+      color: #222; 
+      align-self: flex-start; 
+      border-bottom-left-radius: 6px;
+    }
+    .message.user { 
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); 
+      color: white; 
+      align-self: flex-end; 
+      border-bottom-right-radius: 6px; 
+    }
+    .message.loading { 
+      background: #f5f5f5; 
+      color: #999; 
+      align-self: flex-start; 
+      font-style: italic; 
+    }
+    
+    .topic-grid {
+      padding: 12px 16px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      overflow-y: auto;
+      flex: 1;
+      align-content: start;
+    }
+    .topic-card {
+      background: #f8f9fa;
+      border: 1px solid #eee;
+      border-radius: 12px;
+      padding: 14px 12px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .topic-card:hover {
+      background: #667eea;
+      color: white;
+      border-color: #667eea;
+      transform: translateY(-2px);
+    }
+    .topic-card:active { transform: scale(0.97); }
+    .topic-card .emoji { font-size: 24px; margin-bottom: 6px; }
+    .topic-card .title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+    .topic-card .subtitle { font-size: 11px; opacity: 0.7; }
+    .topic-card.mastered { border-color: #28a745; }
+    .topic-card.mastered::after { content: '✓'; position: absolute; top: 6px; right: 8px; font-size: 12px; color: #28a745; }
+    .topic-card { position: relative; }
+    .topic-card.expanded { background: #f0f4ff; border-color: #667eea; }
+    .topic-points {
+      display: none;
+      padding: 10px 12px;
+      background: #fff;
+      border-top: 1px solid #eee;
+      font-size: 13px;
+      line-height: 1.8;
+      color: #555;
+    }
+    .topic-points.show { display: block; }
+    .topic-point-item {
+      padding: 4px 0;
+      border-bottom: 1px dashed #f0f0f0;
+      cursor: pointer;
+    }
+    .topic-point-item:last-child { border-bottom: none; }
+    .topic-point-item:hover { color: #667eea; }
+    
+    .progress-section {
+      padding: 16px;
+      background: #f8f9fa;
+      border-bottom: 1px solid #eee;
+      flex-shrink: 0;
+    }
+    .progress-title { font-size: 13px; color: #666; margin-bottom: 10px; }
+    .progress-bar {
+      height: 8px;
+      background: #e8e8e8;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #667eea, #764ba2);
+      border-radius: 4px;
+      transition: width 0.5s ease;
+    }
+    .progress-stats {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 8px;
+      font-size: 12px;
+      color: #888;
+    }
+    
+    .quick-section {
+      padding: 10px 16px;
+      background: #fff;
+      border-top: 1px solid #eee;
+      flex-shrink: 0;
+    }
+    .quick-label { font-size: 12px; color: #888; margin-bottom: 8px; }
+    .quick-row { 
+      display: flex; 
+      flex-wrap: wrap; 
+      gap: 6px; 
+    }
+    .quick-btn { 
+      background: #f0f0f0; 
+      border: none; 
+      padding: 8px 14px; 
+      border-radius: 16px; 
+      font-size: 13px; 
+      cursor: pointer; 
+      transition: all 0.2s;
+      color: #333;
+    }
+    .quick-btn:hover { background: #667eea; color: white; }
+    .quick-btn:active { transform: scale(0.95); }
+    
+    .chat-input-area { 
+      padding: 10px 16px; 
+      border-top: 1px solid #eee; 
+      display: flex; 
+      gap: 10px; 
+      align-items: center; 
+      flex-shrink: 0;
+      background: #fff;
+    }
+    .chat-input { 
+      flex: 1; 
+      border: 2px solid #e8e8e8; 
+      border-radius: 24px; 
+      padding: 12px 18px; 
+      font-size: 16px; 
+      outline: none;
+      min-height: 46px;
+      background: #fafafa;
+    }
+    .chat-input:focus { border-color: #667eea; background: #fff; }
+    .chat-send { 
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); 
+      border: none; 
+      color: white; 
+      width: 48px; 
+      height: 48px; 
+      border-radius: 50%; 
+      cursor: pointer; 
+      font-size: 20px; 
+      display: flex; 
+      align-items: center; 
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .chat-send:disabled { opacity: 0.5; cursor: not-allowed; }
+    .chat-send:active { transform: scale(0.92); }
+    
+    .status-bar { 
+      padding: 6px 16px; 
+      background: #f5f5f5; 
+      font-size: 11px; 
+      color: #888; 
+      text-align: center; 
+      flex-shrink: 0;
+    }
+    .connected { color: #28a745; } 
+    .disconnected { color: #dc3545; }
+    
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px;
+      text-align: center;
+      color: #888;
+    }
+    .empty-state .icon { font-size: 48px; margin-bottom: 16px; }
+    .empty-state .title { font-size: 16px; color: #333; margin-bottom: 8px; }
+    .empty-state .desc { font-size: 14px; }
+    
+    @supports (padding: env(safe-area-inset-top)) {
+      .chat-header { padding-top: calc(12px + env(safe-area-inset-top)); }
+      .chat-input-area { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+      .status-bar { padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+    }
+    
+    @media (min-width: 600px) {
+      .chat-container {
+        height: 90vh;
+        max-height: 850px;
+        border-radius: 24px;
+        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        margin: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="chat-container">
+    <div class="chat-header">
+      <div class="avatar">P</div>
+      <div class="info"><h1>Phy-Agent 物理助教</h1><p>初中物理 在线答疑</p></div>
+    </div>
+    
+    <!-- 答疑 Tab -->
+    <div class="tab-content active" id="tab-chat">
+      <div class="chat-messages" id="messages">
+        <div class="message bot">你好，我是 Phy-Agent，你的物理助教！
+
+直接输入物理问题，我来帮你解答。也可以点击下面的快捷问题开始。</div>
+      </div>
+      <div class="quick-section">
+        <div class="quick-label">快捷问题</div>
+        <div class="quick-row" id="quickQuestions">
+          <button class="quick-btn" onclick="ask('浮力怎么计算')">浮力计算</button>
+          <button class="quick-btn" onclick="ask('欧姆定律是什么')">欧姆定律</button>
+          <button class="quick-btn" onclick="ask('凸透镜成像规律')">凸透镜成像</button>
+          <button class="quick-btn" onclick="ask('机械效率怎么算')">机械效率</button>
+        </div>
+      </div>
+      <div class="chat-input-area">
+        <input type="text" class="chat-input" id="input" placeholder="输入物理问题..." onkeypress="if(event.key==='Enter')send()">
+        <button class="chat-send" id="sendBtn" onclick="send()">P</button>
+      </div>
+    </div>
+    
+    <div class="status-bar" id="status"><span class="connected">在线</span></div>
+  </div>
+
+  <script>
+    // ============ 配置 ============
+    const API_URL = '/api/chat';
+    const GRADE_TOPICS = {
+      '8a': [
+        { id: '8a-1', emoji: '📏', title: '机械运动', subtitle: '长度、时间、速度', points: ['长度的国际单位是米(m)', '时间的国际单位是秒(s)', '速度公式 v=s/t', '匀速直线运动的特点', '参照物的选择'] },
+        { id: '8a-2', emoji: '🔊', title: '声现象', subtitle: '声音的产生与传播', points: ['声音由物体振动产生', '声音靠介质传播', '音调与频率有关', '响度与振幅有关', '音色能区分不同声音'] },
+        { id: '8a-3', emoji: '🌡️', title: '物态变化', subtitle: '六种物态变化', points: ['熔化：固态变液态', '凝固：液态变固态', '汽化：液态变气态', '液化：气态变液态', '升华：固态直接变气态', '凝华：气态直接变固态'] },
+        { id: '8a-4', emoji: '💡', title: '光现象', subtitle: '直线传播、反射、折射', points: ['光在同种均匀介质中沿直线传播', '光的反射定律：反射角等于入射角', '平面镜成像特点：像与物关于镜面对称', '光的折射规律', '光的色散：太阳光分解成七色光'] },
+        { id: '8a-5', emoji: '⚖️', title: '透镜及其应用', subtitle: '凸透镜成像规律', points: ['凸透镜对光有会聚作用', '凹透镜对光有发散作用', 'u>2f：成倒立缩小实像（照相机原理）', 'f<u<2f：成倒立放大实像（投影仪原理）', 'u<f：成正立放大虚像（放大镜原理）'] },
+        { id: '8a-6', emoji: '📦', title: '质量与密度', subtitle: '质量、密度计算', points: ['质量：物体所含物质的多少', '密度公式：ρ=m/V', '水的密度是1.0×10³kg/m³', '天平的使用方法', '量筒的使用方法'] },
+      ],
+      '8b': [
+        { id: '8b-1', emoji: '💪', title: '力', subtitle: '力的作用效果、三要素', points: ['力的大小、方向、作用点叫做力的三要素', '力的作用效果：改变形状、改变运动状态', '物体间力的作用是相互的', '弹力：物体由于弹性形变产生的力', '重力：G=mg，方向竖直向下'] },
+        { id: '8b-2', emoji: '🏃', title: '运动和力', subtitle: '牛顿第一定律、摩擦力', points: ['牛顿第一定律：一切物体在没有受到力时，总保持静止或匀速直线运动状态', '惯性：物体保持原来运动状态的性质', '二力平衡的条件：同体、等大、反向、共线', '摩擦力分为静摩擦、滑动摩擦、滚动摩擦', '增大摩擦的方法：增大压力、增加粗糙程度'] },
+        { id: '8b-3', emoji: '⬇️', title: '压强', subtitle: '固体、液体压强', points: ['压强公式：p=F/S', '液体压强公式：p=ρgh', '大气压随高度增加而减小', '马德堡半球实验证明了大气压的存在', '流速越大的地方，压强越小'] },
+        { id: '8b-4', emoji: '🎈', title: '浮力', subtitle: '阿基米德原理、浮沉条件', points: ['阿基米德原理：F浮=G排=ρ液gV排', '浮沉条件：ρ物>ρ液下沉，ρ物=ρ液悬浮，ρ物<ρ液上浮', '漂浮时F浮=G物', '浮力的应用：轮船、潜水艇、气球', '求浮力的方法：称重法、压力差法、阿基米德原理法'] },
+        { id: '8b-5', emoji: '⚡', title: '功和机械能', subtitle: '功、功率、机械能', points: ['做功的两个必要条件：有力、沿力方向移动距离', '功的公式：W=Fs', '功率公式：P=W/t=P=Fv', '动能与质量和速度有关', '重力势能与质量和高度有关', '机械能守恒定律'] },
+        { id: '8b-6', emoji: '🔧', title: '简单机械', subtitle: '杠杆、滑轮', points: ['杠杆平衡条件：F1×L1=F2×L2', '省力杠杆：L1>L2', '费力杠杆：L1<L2', '等臂杠杆：L1=L2', '定滑轮：不省力但能改变用力方向', '动滑轮：省一半力', '滑轮组：F=G/n（不计摩擦和绳重）'] },
+      ],
+      '9': [
+        { id: '9-1', emoji: '🔥', title: '内能', subtitle: '分子动理论、比热容', points: ['分子动理论：分子在永不停息地做无规则运动', '内能：物体内所有分子的动能和分子势能的总和', '改变内能的方法：热传递、做功', '比热容公式：Q=cmΔt', '水的比热容最大，是4.2×10³J/(kg·℃)', '热传递的条件：温度差'] },
+        { id: '9-2', emoji: '⚙️', title: '内能利用', subtitle: '热机、热值', points: ['热值：1kg某种燃料完全燃烧放出的热量', '热值公式：Q=mq（固体液体），Q=Vq（气体）', '热机效率：η=W有用/Q总', '热机的四个冲程：吸气、压缩、做功、排气', '内燃机的压缩冲程是机械能转化为内能', '内燃机的做功冲程是内能转化为机械能'] },
+        { id: '9-3', emoji: '🔌', title: '电流电路', subtitle: '电流、电压、电阻', points: ['电流的方向：正极→负极', '电流的单位：安培（A）', '电压的单位：伏特（V）', '电阻的单位：欧姆（Ω）', '导体和绝缘体的区别：善于导电和不容易导电', '串并联电路的特点'] },
+        { id: '9-4', emoji: '📝', title: '欧姆定律', subtitle: 'I=U/R 应用', points: ['欧姆定律：I=U/R', '电阻是导体本身的一种性质', '串联电路分压：U1/U2=R1/R2', '并联电路分流：I1/I2=R2/R1', '滑动变阻器的工作原理', '伏安法测电阻'] },
+        { id: '9-5', emoji: '💡', title: '电功率', subtitle: 'P=UI、额定功率', points: ['电功率公式：P=UI=W/t', '额定功率：用电器正常工作时的功率', '实际功率：实际工作时的功率', '电能公式：W=Pt=UIt', '电流的热效应：Q=I²Rt', '保险丝的工作原理'] },
+        { id: '9-6', emoji: '🧲', title: '电与磁', subtitle: '电流磁效应、电磁感应', points: ['电流的磁效应：奥斯特实验', '通电螺线管的磁场', '电磁铁的优点：可控、有磁性有无', '电磁感应：法拉第发现（发电机原理）', '电动机的原理：通电导体在磁场中受力运动', '右手定则：判断感应电流方向'] },
+      ]
+    };
+    
+    const QUICK_QUESTIONS = {
+      '8a': ['速度公式', '回声测距', '熔化凝固图像', '光的反射定律', '凸透镜成像'],
+      '8b': ['浮力计算', '压强公式', '二力平衡', '杠杆原理', '机械效率'],
+      '9': ['比热容', '欧姆定律', '电功率', '家庭电路', '电动机原理']
+    };
+
+    // ============ 状态 ============
+    let currentGrade = localStorage.getItem('phy-grade') || '8a';
+    let masteredTopics = JSON.parse(localStorage.getItem('phy-mastered')) || [];
+    let conversationHistory = [];  // 刷新页面时清空对话记录
+    
+    // ============ DOM ============
+    const messagesEl = document.getElementById('messages');
+    const inputEl = document.getElementById('input');
+    const sendBtn = document.getElementById('sendBtn');
+    const progressFill = document.getElementById('progressFill');
+    const masteredCountEl = document.getElementById('masteredCount');
+    const totalCountEl = document.getElementById('totalCount');
+    const topicGrid = document.getElementById('topicGrid');
+    const quickQuestionsEl = document.getElementById('quickQuestions');
+
+    // ============ 初始化 ============
+    function init() {
+      // 设置年级按钮（在章节页面）
+      document.querySelectorAll('#topicGradeSelector .grade-btn').forEach(btn => {
+        if (btn.dataset.grade === currentGrade) {
+          btn.classList.add('active');
+        } else {
+          btn.classList.remove('active');
+        }
+        btn.addEventListener('click', () => switchGrade(btn.dataset.grade));
+      });
+      
+      // Tab 切换
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+      
+      // 渲染章节
+      renderTopics();
+      updateProgress();
+      updateQuickQuestions();
+    }
+
+    // ============ 年级切换 ============
+    function switchGrade(grade) {
+      currentGrade = grade;
+      localStorage.setItem('phy-grade', grade);
+      
+      document.querySelectorAll('#topicGradeSelector .grade-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.grade === grade);
+      });
+      
+      renderTopics();
+      updateQuickQuestions();
+      updateProgress();
+    }
+
+    // ============ 展开/收起章节卡片 ============
+    let expandedCard = null;
+    function toggleCard(id) {
+      const pointsEl = document.getElementById('points-' + id);
+      const cardEl = document.getElementById('card-' + id);
+      const iconEl = cardEl.querySelector('.expand-icon');
+      
+      // 如果点击的是已展开的卡片，则收起
+      if (expandedCard === id) {
+        pointsEl.classList.remove('show');
+        cardEl.classList.remove('expanded');
+        iconEl.textContent = '▶';
+        expandedCard = null;
+      } else {
+        // 收起之前展开的卡片
+        if (expandedCard) {
+          document.getElementById('points-' + expandedCard)?.classList.remove('show');
+          document.getElementById('card-' + expandedCard)?.classList.remove('expanded');
+          const prevIcon = document.querySelector('#card-' + expandedCard + ' .expand-icon');
+          if (prevIcon) prevIcon.textContent = '▶';
+        }
+        // 展开新卡片
+        pointsEl.classList.add('show');
+        cardEl.classList.add('expanded');
+        iconEl.textContent = '▼';
+        expandedCard = id;
+      }
+    }
+
+    // ============ Tab 切换 ============
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tabName);
+      });
+      document.querySelectorAll('.tab-content').forEach(content => {
+        content.classList.toggle('active', content.id === 'tab-' + tabName);
+      });
+      
+      if (tabName === 'progress') {
+        renderProgressHistory();
+      }
+    }
+
+    // ============ 渲染章节（全部年级）===========
+    function renderTopics() {
+      // 显示全部年级的章节
+      const allTopics = [
+        { grade: '8a', gradeName: '八年级上', items: GRADE_TOPICS['8a'] },
+        { grade: '8b', gradeName: '八年级下', items: GRADE_TOPICS['8b'] },
+        { grade: '9', gradeName: '九年级', items: GRADE_TOPICS['9'] }
+      ];
+      
+      topicGrid.innerHTML = allTopics.map(g => `
+        <div style="grid-column: 1/-1; font-size: 12px; color: #888; padding: 8px 0 4px;">${g.gradeName}</div>
+        ${g.items.map(t => `
+          <div class="topic-card" id="card-${t.id}" onclick="toggleCard('${t.id}')">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <div class="emoji">${t.emoji}</div>
+              <div style="flex:1;">
+                <div class="title">${t.title}</div>
+                <div class="subtitle">${t.subtitle}</div>
+              </div>
+              <div class="expand-icon" style="color:#999; font-size:12px;">▶</div>
+            </div>
+            <div class="topic-points" id="points-${t.id}">
+              ${t.points.map(p => `<div class="topic-point-item" onclick="event.stopPropagation(); ask('${p}')">${p}</div>`).join('')}
+            </div>
+          </div>
+        `).join('')}
+      `).join('');
+    }
+
+    // ============ 渲染进度 ============
+    function updateProgress() {
+      const total = GRADE_TOPICS[currentGrade].length;
+      const mastered = GRADE_TOPICS[currentGrade].filter(t => masteredTopics.includes(t.id)).length;
+      const percent = total > 0 ? Math.round((mastered / total) * 100) : 0;
+      
+      progressFill.style.width = percent + '%';
+      masteredCountEl.textContent = `已掌握 ${mastered} 个知识点`;
+      totalCountEl.textContent = `共 ${total} 个章节`;
+    }
+
+    function renderProgressHistory() {
+      const container = document.getElementById('progressMessages');
+      if (masteredTopics.length === 0) {
+        container.innerHTML = '<div class="empty-state"><div class="icon">📊</div><div class="title">还没有学习记录</div><div class="desc">开始答疑后，系统会自动记录你的学习进度</div></div>';
+        return;
+      }
+      
+      const topics = GRADE_TOPICS[currentGrade];
+      const masteredList = topics.filter(t => masteredTopics.includes(t.id));
+      
+      container.innerHTML = masteredList.map(t => `
+        <div class="message bot" style="background:#e8f5e9;">
+          ${t.emoji} ${t.title} - 已掌握
+        </div>
+      `).join('');
+    }
+
+    // ============ 更新快捷问题 ============
+    function updateQuickQuestions() {
+      const questions = QUICK_QUESTIONS[currentGrade];
+      quickQuestionsEl.innerHTML = questions.map(q => 
+        `<button class="quick-btn" onclick="ask('${q}')">${q}</button>`
+      ).join('');
+    }
+
+    // ============ 发送消息 ============
+    async function send() {
+      const text = inputEl.value.trim();
+      if (!text) return;
+      
+      addMessage(text, 'user');
+      inputEl.value = '';
+      sendBtn.disabled = true;
+      
+      const loadingEl = document.createElement('div');
+      loadingEl.className = 'message loading';
+      loadingEl.textContent = '思考中...';
+      messagesEl.appendChild(loadingEl);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      
+      conversationHistory.push({ role: 'user', content: text });
+      
+      try {
+        const response = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ 
+            messages: buildMessages(text),
+            grade: currentGrade
+          })
+        });
+        
+        const data = await response.json();
+        messagesEl.removeChild(loadingEl);
+        
+        if (data.choices && data.choices[0]) {
+          const reply = data.choices[0].message.content;
+          addMessage(reply, 'bot');
+          conversationHistory.push({ role: 'assistant', content: reply });
+          
+          // 检测是否学会了某个知识点
+          detectMastery(text, reply);
+        } else if (data.error) {
+          addMessage('网络错误：' + data.error, 'bot');
+        }
+      } catch (err) {
+        messagesEl.removeChild(loadingEl);
+        addMessage('网络错误，请稍后重试', 'bot');
+      }
+      
+      sendBtn.disabled = false;
+      inputEl.focus();
+    }
+
+    function buildMessages(userText) {
+      const systemPrompt = `你是一个初中物理老师，跟学生面对面讲课一样。注意：绝对不能用任何特殊符号，包括* # 等标号、emoji、编号列表等。只能用纯文字和基本标点.,。回答时分段落，每段讲一个知识点。物理公式用字母表示如I=U/R。口吻亲切自然。
+
+重要规则：
+1. 每次回答完学生的物理问题后，必须附带出2-3道例题和1-2道变式练习，帮助学生巩固知识。
+2. 物理量符号的下标用括号表示，例如：密度写成 rho(液)，浮力写成 F(浮)，排开液体的体积写成 V(排)。
+3. 公式单独一行，加粗或用特殊标记突出显示，例如：F(浮)=rou(液)gV(排)。
+4. 例题和变式练习题也要标清物理量的下标。
+
+格式如下：
+【例题】
+1. 题目内容（含下标的物理量要规范书写）
+2. 题目内容
+【变式练习】
+1. 变式题目内容`;
+      
+      const msgs = [{ role: 'system', content: systemPrompt }];
+      conversationHistory.forEach(m => {
+        if (m.role !== 'system') {
+          msgs.push({ role: m.role, content: m.content });
+        }
+      });
+      return msgs;
+    }
+
+    function detectMastery(userQuestion, botAnswer) {
+      // 简单检测：如果用户问的是章节内容，回复较长且积极，标记为已学习
+      const topics = GRADE_TOPICS[currentGrade];
+      topics.forEach(t => {
+        if (userQuestion.includes(t.title) && !masteredTopics.includes(t.id)) {
+          // 可以根据条件自动标记，这里简单处理
+          // masteredTopics.push(t.id);
+          // localStorage.setItem('phy-mastered', JSON.stringify(masteredTopics));
+        }
+      });
+    }
+
+    // ============ 辅助函数 ============
+    function addMessage(content, type) {
+      const div = document.createElement('div');
+      div.className = 'message ' + type;
+      div.textContent = content;
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+    
+    function ask(q) {
+      inputEl.value = q;
+      send();
+    }
+    
+    // 初始化
+    init();
+    inputEl.focus();
+  </script>
+</body>
+</html>

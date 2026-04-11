@@ -1,0 +1,14 @@
+[Unit]
+Description=Phy-Agent Web Chat Server
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/.openclaw/phy-agent/web
+ExecStart=/root/.nvm/versions/node/v22.22.2/bin/node chat-server.js
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
