@@ -1,7 +1,17 @@
-# HEARTBEAT.md Template
+# HEARTBEAT.md
 
-```markdown
-# Keep this file empty (or with only comments) to skip heartbeat API calls.
+## Self-Improving Check
+- Read `./skills/self-improving/heartbeat-rules.md`
+- Use `~/self-improving/heartbeat-state.md` for last-run markers
+- If no file inside `~/self-improving/` changed, return `HEARTBEAT_OK`
 
-# Add tasks below when you want the agent to check something periodically.
-```
+## Memory Hygiene Check
+- Read `./skills/memory-hygiene/SKILL.md`
+- Audit vector memory: check for bloated/junk entries
+- If memory is bloated, trigger cleanup
+- Use `~/self-improving/heartbeat-state.md` for last-run markers
+
+## Proactivity Check
+- Read `~/proactivity/heartbeat.md`
+- Re-check active blockers and promised follow-ups
+- Stay silent unless something changed or needs a decision

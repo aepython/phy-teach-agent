@@ -358,7 +358,10 @@
       </div>
     </div>
     
-    <div class="status-bar" id="status"><span class="connected">在线</span></div>
+    <div class="status-bar" id="status">
+      <span class="connected">在线</span> · 
+      <span id="visitCount">浏览 0 次</span>
+    </div>
   </div>
 
   <script>
@@ -432,8 +435,19 @@
       // 渲染章节
       renderTopics();
       updateProgress();
+      
+      // 获取访问统计
+      fetch('http://43.129.232.135:4050/api/stats')
+        .then(r => r.json())
+        .then(data => {
+          document.getElementById('visitCount').textContent = '浏览 ' + data.visits + ' 次';
+        })
+        .catch(() => {});
+      
       updateQuickQuestions();
     }
+    
+
 
     // ============ 年级切换 ============
     function switchGrade(grade) {
@@ -557,7 +571,7 @@
       ).join('');
     }
 
-    // ============ 发送消息 ============
+    // ============ 发送消息（流式）============
     async function send() {
       const text = inputEl.value.trim();
       if (!text) return;
@@ -566,13 +580,23 @@
       inputEl.value = '';
       sendBtn.disabled = true;
       
-      const loadingEl = document.createElement('div');
-      loadingEl.className = 'message loading';
-      loadingEl.textContent = '思考中...';
-      messagesEl.appendChild(loadingEl);
+      // 创建流式显示的消息气泡
+      const botMsgEl = document.createElement('div');
+      botMsgEl.className = 'message bot';
+      botMsgEl.textContent = '';
+      messagesEl.appendChild(botMsgEl);
       messagesEl.scrollTop = messagesEl.scrollHeight;
       
       conversationHistory.push({ role: 'user', content: text });
+      
+      // 记录提问到统计
+      fetch('http://43.129.232.135:4050/api/stats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: text })
+      });
+      
+      let fullReply = '';
       
       try {
         const response = await fetch(API_URL, {
@@ -580,30 +604,78 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ 
             messages: buildMessages(text),
-            grade: currentGrade
+            stream: true  // 请求流式输出
           })
         });
         
-        const data = await response.json();
-        messagesEl.removeChild(loadingEl);
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
         
-        if (data.choices && data.choices[0]) {
-          const reply = data.choices[0].message.content;
-          addMessage(reply, 'bot');
-          conversationHistory.push({ role: 'assistant', content: reply });
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
           
-          // 检测是否学会了某个知识点
-          detectMastery(text, reply);
-        } else if (data.error) {
-          addMessage('网络错误：' + data.error, 'bot');
+          buffer += decoder.decode(value, { stream: true });
+          
+          // 处理 SSE 格式的数据
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          
+          for (const line of lines) {
+            if (line.startsWith('data:')) {
+              const data = line.slice(5).trim();
+              
+              if (data === '[DONE]') continue;
+              
+              try {
+                const json = JSON.parse(data);
+                
+                // 处理流式 chunk
+                if (json.choices && json.choices[0] && json.choices[0].delta && json.choices[0].delta.content) {
+                  const chunk = json.choices[0].delta.content;
+                  fullReply += chunk;
+                  botMsgEl.textContent = fullReply;
+                  messagesEl.scrollTop = messagesEl.scrollHeight;
+                }
+              } catch (e) {
+                // 忽略解析错误
+              }
+            }
+          }
         }
+        
+        // 清理回复内容
+        fullReply = cleanStreamResponse(fullReply);
+        botMsgEl.textContent = fullReply;
+        conversationHistory.push({ role: 'assistant', content: fullReply });
+        
+        // 检测是否学会了某个知识点
+        detectMastery(text, fullReply);
+        
       } catch (err) {
-        messagesEl.removeChild(loadingEl);
+        messagesEl.removeChild(botMsgEl);
         addMessage('网络错误，请稍后重试', 'bot');
       }
       
       sendBtn.disabled = false;
       inputEl.focus();
+    }
+    
+    // 清理流式响应中的特殊格式
+    function cleanStreamResponse(text) {
+      return text
+        .replace(/^#{1,6}\s+/gm, '')
+        .replace(/\*\*(.*?)\*\*/g, '$1')
+        .replace(/\*(.*?)\*/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/```[\s\S]*?```/g, '')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/[\u{1F300}-\u{1F9FF}]/gu, '')
+        .replace(/[\u{2600}-\u{26FF}]/gu, '')
+        .replace(/[\u{2700}-\u{27BF}]/gu, '')
+        .replace(/[🔌💡🎯😊📚⚡🔥🧪🎓✨]/gu, '')
+        .trim();
     }
 
     function buildMessages(userText) {
